@@ -1,18 +1,18 @@
 === run_parameters.json diff (reference vs. cpu vs. gpu) ===
-field                              reference                                    cpu                                          gpu                                          
-data_layer                         Kidney_demo.zarr                                                                                                                       
-data_set_path                      A:\20260817_demo_test_for_paper_v2\TubuleMA  <MISSING>                                    <MISSING>                                    
-experiment_folder                  A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  
-kp_layer                           No points layers available                                                                                                             
-kp_path                            A:\20260817_demo_test_for_paper_v2\TubuleMA  <MISSING>                                    <MISSING>                                    
-log_path                           A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  
-model_suite                        A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/TubuleMAP/tubulemap/cell  /home/tmap/scratch/TubuleMAP/tubulemap/cell  
-next_run_folder                    A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  
-param_json_path                    A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  
-result_trace_path                  A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  
-save_dir                           A:\20260817_demo_test_for_paper_v2\TubuleMA  <MISSING>                                    <MISSING>                                    
-should_cancel                      <MISSING>                                    None                                         None                                         
-status_file_path                   A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  
+field                              reference                                    cpu                                          gpu                                          classification
+data_layer                         Kidney_demo.zarr                                                                                                                       napari-GUI-vs-headless field
+data_set_path                      A:\20260817_demo_test_for_paper_v2\TubuleMA  <MISSING>                                    <MISSING>                                    dropped-on-serialize (Issue #13)
+experiment_folder                  A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  host/path identity (expected)
+kp_layer                           No points layers available                                                                                                             napari-GUI-vs-headless field
+kp_path                            A:\20260817_demo_test_for_paper_v2\TubuleMA  <MISSING>                                    <MISSING>                                    dropped-on-serialize (Issue #13)
+log_path                           A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  host/path identity (expected)
+model_suite                        A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/TubuleMAP/tubulemap/cell  /home/tmap/scratch/TubuleMAP/tubulemap/cell  host/path identity (expected)
+next_run_folder                    A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  host/path identity (expected)
+param_json_path                    A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  host/path identity (expected)
+result_trace_path                  A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  host/path identity (expected)
+save_dir                           A:\20260817_demo_test_for_paper_v2\TubuleMA  <MISSING>                                    <MISSING>                                    dropped-on-serialize (Issue #13)
+should_cancel                      <MISSING>                                    None                                         None                                         schema field absent from reference
+status_file_path                   A:\20260817_demo_test_for_paper_v2\TubuleMA  /home/tmap/scratch/baseline_b2/cpu/cpu_refe  /home/tmap/scratch/baseline_b2/gpu/warm_run  host/path identity (expected)
 
 === detail_parameters.ndjson diff, node-by-node ===
  idx node  field                        reference                     cpu                     gpu
@@ -187,5 +187,11 @@ status_file_path                   A:\20260817_demo_test_for_paper_v2\TubuleMA  
   13   21  df.orientation     0.42384356873156187    0.019494339451199074      0.3819606643252951
   13   21  df.equivalent_diameter_area       90.09385160867895       89.71146616944215         89.498323872176
   13   21  df.angle                          -5.0                     5.0                    -5.0
+
+Full node_index sequence (reference): [11, 11, 12, 13, 14, 15, 16, 16, 17, 18, 19, 20, 21, 21]
+Duplicated node_index values: [11, 16, 21]
+  node 11: record indices [0, 1], loop_time values [None, 14.031132936477661]
+  node 16: record indices [6, 7], loop_time values [None, 8.841919422149658]
+  node 21: record indices [12, 13], loop_time values [None, None]
 
 First divergence at record index/node: (0, 11)

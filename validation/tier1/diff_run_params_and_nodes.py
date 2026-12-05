@@ -26,22 +26,34 @@ def load_ndjson(p):
                 recs.append(json.loads(line))
     return recs
 
+def _p(line):
+    print(line.rstrip())
+
 def diff_params(ref, cpu, gpu):
     all_keys = sorted(set(ref) | set(cpu) | set(gpu))
-    print(f"{'field':<35}{'reference':<45}{'cpu':<45}{'gpu':<45}")
+    _p(f"{'field':<35}{'reference':<45}{'cpu':<45}{'gpu':<45}{'classification':<24}")
     for k in all_keys:
         rv, cv, gv = ref.get(k, "<MISSING>"), cpu.get(k, "<MISSING>"), gpu.get(k, "<MISSING>")
         if rv == cv == gv:
             continue
-        print(f"{k:<35}{str(rv)[:43]:<45}{str(cv)[:43]:<45}{str(gv)[:43]:<45}")
+        if cv == "<MISSING>" or gv == "<MISSING>":
+            cls = "dropped-on-serialize (Issue #13)"
+        elif k in ("data_layer", "kp_layer"):
+            cls = "napari-GUI-vs-headless field"
+        elif k == "should_cancel":
+            cls = "schema field absent from reference"
+        else:
+            cls = "host/path identity (expected)"
+        _p(f"{k:<35}{str(rv)[:43]:<45}{str(cv)[:43]:<45}{str(gv)[:43]:<45}{cls:<24}")
 
 DF_FIELDS = ["label", "centroid-0", "centroid-1", "eccentricity", "axis_major_length",
              "axis_minor_length", "orientation", "equivalent_diameter_area", "angle"]
 FIELDS = ["diameter", "jitter", "rotation_angle", "use_GPU", "cuda_device", "loop_time"]
 
 def diff_nodes(ref, cpu, gpu):
-    print(f"{'idx':>4}{'node':>5}  {'field':<14}{'reference':>24}{'cpu':>24}{'gpu':>24}")
+    _p(f"{'idx':>4}{'node':>5}  {'field':<14}{'reference':>24}{'cpu':>24}{'gpu':>24}")
     first_divergence = None
+    node_indices = [r["node_index"] for r in ref]
     for i, (r, c, g) in enumerate(zip(ref, cpu, gpu, strict=True)):
         assert r["node_index"] == c["node_index"] == g["node_index"], f"node_index mismatch at record {i}"
         rd, cd, gd = r["data"], c["data"], g["data"]
@@ -58,9 +70,17 @@ def diff_nodes(ref, cpu, gpu):
             if rv != cv or rv != gv:
                 rows.append((f"df.{f}", rv, cv, gv))
         for f, rv, cv, gv in rows:
-            print(f"{i:>4}{r['node_index']:>5}  {f:<14}{str(rv):>24}{str(cv):>24}{str(gv):>24}")
+            _p(f"{i:>4}{r['node_index']:>5}  {f:<14}{str(rv):>24}{str(cv):>24}{str(gv):>24}")
         if rows and first_divergence is None:
             first_divergence = (i, r["node_index"])
+    print()
+    print("Full node_index sequence (reference):", node_indices)
+    dupes = sorted({n for n in node_indices if node_indices.count(n) > 1})
+    print("Duplicated node_index values:", dupes)
+    for n in dupes:
+        occ = [i for i, v in enumerate(node_indices) if v == n]
+        lts = [ref[i]["data"].get("loop_time") for i in occ]
+        print(f"  node {n}: record indices {occ}, loop_time values {lts}")
     print()
     print("First divergence at record index/node:", first_divergence)
 
