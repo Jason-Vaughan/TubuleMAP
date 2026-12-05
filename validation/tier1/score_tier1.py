@@ -85,3 +85,13 @@ print(f"  reference: " + ", ".join(f"{f}={ref_params.get(f)}" for f in fields))
 for run_dir in runs:
     rp = load(run_dir / "run_parameters.json")
     print(f"  {run_dir.name}: " + ", ".join(f"{f}={rp.get(f)}" for f in fields))
+
+print()
+print("Per-point coordinate L2/Linf diffs vs. reference (index-aligned, same point count):")
+for run_dir in runs:
+    rt = load(run_dir / "result_trace.json")
+    pts = rt["points"]
+    l2s = [math.dist(a, b) for a, b in zip(pts, ref_points)]
+    linfs = [max(abs(a[i] - b[i]) for i in range(3)) for a, b in zip(pts, ref_points)]
+    print(f"  {run_dir.name:<22} L2  mean={sum(l2s)/len(l2s):.4f}  max={max(l2s):.4f}  "
+          f"Linf mean={sum(linfs)/len(linfs):.4f}  max={max(linfs):.4f}")

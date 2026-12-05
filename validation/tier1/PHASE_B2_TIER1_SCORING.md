@@ -23,6 +23,18 @@ Scoring script: [`score_tier1.py`](./score_tier1.py); full numeric output: [`pha
 | Numerical reproducibility (CPU vs. the shipped reference) | CPU B2 run is **not** byte-identical to `demos/expected_results/` (different SHA-256, same 0.52–0.60%-class deviation as the GPU runs) | **FAIL** — see finding below |
 | Metadata / units preservation | `run_level_scale_zyx`/`run_level_translation_zyx` identical to reference in all 7 runs; `data_layer` field empty in all 7 B2 runs vs. `"Kidney_demo.zarr"` in the reference | **Mostly PASS** — `data_layer` gap is almost certainly a napari-GUI-vs-headless-script artifact (the field appears to record an interactive layer name), not a scientific discrepancy, but flagged rather than silently assumed |
 
+## Per-point coordinate diffs (index-aligned, L2/L∞)
+
+| Run | L2 mean | L2 max | L∞ mean | L∞ max |
+|---|---|---|---|---|
+| `cpu_cpu_reference_run` | 1.0726 | 2.7670 | 0.9071 | 2.2576 |
+| `gpu_cold_run` / all 5 `gpu_warm_run_*` (identical) | 0.9464 | 2.1846 | 0.8028 | 1.9576 |
+
+The per-point max always lands on the trace's last point (matches the endpoint-deviation figures above), and the
+mean is well below the max in every run — i.e. the deviation from the reference **accumulates along the trace**
+rather than being uniform noise, consistent with cumulative drift in the iterative tracking/refinement loop rather
+than a single bad point.
+
 ## Findings
 
 1. **GPU is fully deterministic here.** All 6 GPU runs (1 cold + 5 warm) produced byte-identical

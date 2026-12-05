@@ -32,3 +32,12 @@ Metadata/units fields (run_parameters.json) — reference vs B2 runs:
   gpu_warm_run_3: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
   gpu_warm_run_4: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
   gpu_warm_run_5: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+
+Per-point coordinate L2/Linf diffs vs. reference (index-aligned, same point count):
+  cpu_cpu_reference_run  L2  mean=1.0726  max=2.7670  Linf mean=0.9071  max=2.2576
+  gpu_cold_run           L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
+  gpu_warm_run_1         L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
+  gpu_warm_run_2         L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
+  gpu_warm_run_3         L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
+  gpu_warm_run_4         L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
+  gpu_warm_run_5         L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
