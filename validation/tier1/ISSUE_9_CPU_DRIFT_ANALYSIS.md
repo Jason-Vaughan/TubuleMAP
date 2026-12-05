@@ -2,8 +2,9 @@
 
 *Canonical copy; mirrored to `TMAP-Shared/ISSUE_9_CPU_DRIFT_ANALYSIS.md`. Diff script and raw output alongside
 this file: [`diff_run_params_and_nodes.py`](./diff_run_params_and_nodes.py),
-[`issue9_cpu_drift_diff.txt`](./issue9_cpu_drift_diff.txt). Revised per TMAP-Rev's REQUEST CHANGES review on head
-`3fa0430` — see "Changes from the first review pass" at the bottom.*
+[`issue9_cpu_drift_diff.txt`](./issue9_cpu_drift_diff.txt). Revised per TMAP-Rev's REQUEST CHANGES reviews on heads
+`3fa0430` and `06a9658` — see "Changes from the second review pass" and "Changes from the first review pass" at
+the bottom.*
 
 Baseline SHA: `cab8e43d1af5ed0a832ebd9f45bfc7d372f3215b`. Compares the shipped
 `demos/expected_results/test_tracking_results/test1/Run_0/` reference against Phase B2's
@@ -74,6 +75,35 @@ identical across the reference, the CPU run, and the GPU run (all three have the
 is not itself a source of the numeric divergence between them — it is a property of how this run's detail-logging
 works, not a B2-vs-reference difference.
 
+## 1c. Unresolved confound: the shipped reference and B2 do not share an established-identical source revision
+The shipped reference (`demos/expected_results/`) was introduced at commit `f77a3fc528a9c18eb221573db4a4e965a8d5061a`
+(2026-08-19), while this analysis' baseline for B2 is `cab8e43d1af5ed0a832ebd9f45bfc7d372f3215b` (2026-08-20) — one
+day later, not the same commit. `git diff f77a3fc..cab8e43 -- tubulemap/cellpose_tracker/` is **200 insertions, 11
+deletions across `core.py`, `geometry.py`, `initialization.py`, `parameters.py`, `plane_rotations.py`, and
+`segmentation.py`** — not a no-op diff, and not confined to logging/schema. Two changes are directly relevant to
+what gets computed at node 11:
+
+- `geometry.py::get_frame()` (new in this range): previously, pixels outside the real data volume (from
+  SimpleITK's out-of-volume padding) were left as zero. The new code computes a `valid_mask` for which output
+  pixels actually map inside the source chunk, and **replaces only the out-of-volume pixels with the chunk's 5th
+  percentile intensity** (`background = np.percentile(raw[valid_mask], 5)`) instead of zero, specifically to avoid
+  destabilizing Cellpose with a large flat-black padded region.
+- `segmentation.py::run_cellpose()` (new in this range): **zeroes Cellpose's predicted mask everywhere the new
+  `valid_mask` is `False`**, discarding any prediction that fell in the (now background-filled, previously
+  zero-filled) padded region.
+
+**This means the image Cellpose actually sees, and which of its predictions survive, both changed between
+`f77a3fc` and `cab8e43` — independent of any environment difference.** If the window evaluated at node 11 (or any
+earlier node feeding into it) touched the volume boundary at all, this code change alone could plausibly explain
+some or all of the node-11 divergence, with no environment difference required. **This analysis has not
+determined whether node 11's evaluated window actually touches a boundary** — doing so needs either (a) running
+the `f77a3fc` revision itself under the current pinned Monad-1 environment and diffing its output against both
+the shipped reference and the B2 runs (isolates code-revision drift from environment drift directly), or (b)
+inspecting `trace.current_valid_mask`/`trace.current_chunk` bounds for node 11 specifically to check whether any
+padding was active for this particular window. Neither was done in this pass. **The environment-drift conclusion
+in §2–§3 below should be read as one of (at least) two live, unresolved hypotheses — environment drift and
+source-code-revision drift — not as the established dominant cause**; see the revised §5/§6/Summary.
+
 ## 2. First point of divergence: immediate, at node 11 (the very first tracked node) — not accumulated drift
 Walking `detail_parameters.ndjson` record-by-record, the reference and both B2 runs (CPU and GPU) **already
 disagree at the first record** (`node_index: 11`, the first newly-tracked point):
@@ -92,8 +122,12 @@ e.g. `diameter` differs between CPU and GPU by only `0.006` at this node, but bo
 `~0.33`. This is the key piece of evidence: whatever the dominant source of divergence is, it is **not** primarily
 the CPU-vs-GPU / `torch==2.4.1+cu121`-vs-`2.11.0+cu128` split within Monad-1 (that split is real — see §3 below —
 but it's an order of magnitude smaller than the reference-vs-Monad-1 gap present from the very first computed
-node). The dominant divergence is between **wherever/whenever the Windows reference was generated** and **the
-current Monad-1 environment**, not between CPU and GPU on the same host.
+node). The dominant divergence is between **the reference-generation context** (Windows, commit `f77a3fc`) **and
+the current Monad-1 B2 runs** (Linux, commit `cab8e43`) — not between CPU and GPU on the same host. **That
+reference-generation-context gap itself bundles two unseparated candidate causes: a host-environment difference,
+and the one-day `f77a3fc`→`cab8e43` tracker-code revision documented in §1c** (`get_frame()`'s boundary-padding
+change, `run_cellpose()`'s new validity-mask zeroing, and other changes across `core.py`/`plane_rotations.py` not
+deep-dived here). This analysis cannot currently attribute the node-11 gap to one versus the other.
 
 ## 3. The CPU-vs-GPU gap on Monad-1 is real, but secondary, and grows along the trace
 `BENCHMARK_PROTOCOL.md` already documents that Monad-1's CPU track (`.venv`, `torch==2.4.1+cu121`) and GPU track
@@ -103,11 +137,12 @@ flag flip** — `ENV_MANIFEST_MONAD1.md` confirms every other scientific package
 dependency wheels differ. This CPU-vs-GPU torch-build difference is visible and real (e.g. by `node_index: 21`,
 CPU's `df.orientation` is `0.0195` vs. GPU's `0.3820` — a large divergence that has grown over 10 tracking steps),
 but at the *first* node it's only a `0.006`-unit diameter difference — small relative to the `~0.33`-unit gap each
-one already has against the reference. **Both confounds are real; the reference-vs-Monad-1 gap is the dominant
-one, and the CPU-vs-GPU gap is a secondary, independently-real effect layered on top.**
+one already has against the reference. **The CPU-vs-GPU gap is real but secondary in magnitude to the
+reference-vs-B2 gap; it is not, however, evidence about *why* the larger reference-vs-B2 gap exists — that
+remains split between the environment-drift and code-revision-drift hypotheses in §1c.**
 
 ## 4. A plausible, consistent amplification mechanism — observation and association, not proven causation
-`detail_parameters.ndjson`'s `data.angle` field flips sign between runs at several nodes — e.g. at `node_index:
+`detail_parameters.ndjson`'s `data.df.angle` field (reported by the script as `df.angle`) flips sign between runs at several nodes — e.g. at `node_index:
 13`, reference and CPU both pick `angle: 5.0` while GPU picks `angle: -5.0`; at `node_index: 14` it's the reverse.
 The actual selection logic, read from the code rather than assumed, is `identify_best_plane()`
 (`tubulemap/cellpose_tracker/plane_rotations.py:170`): it only switches away from the current rotation at all when
@@ -126,12 +161,12 @@ trace deterministically to confirm the downstream `angle`/centroid changes) was 
 one, it remains a plausible, code-consistent hypothesis for *why* deviation accumulates rather than stays bounded,
 not a demonstrated mechanism.
 
-## 5. Ruled out, with evidence
+## 5. Ruled out, with evidence — and one thing explicitly NOT ruled out
 - **Ultrack/CBC solver non-determinism** — `DECISION_LOG.md` DEC-006 established that this 10-iteration demo
   invokes the Ultrack troubleshooting solver paths **zero times**; `use_ultrack=True` in `run_parameters.json`
   does not mean the solver actually ran. Not a contributor here.
 - **Config/parameter mismatch** — §1 above: every computationally-relevant `run_parameters.json` field is
-  identical across all three runs.
+  identical across all three runs. (This is about *configuration values*, not source code — see the next point.)
 - **Different model checkpoint** — `starting_model: "PCT-ECI"` in all three; Phase A2's SHA-256 manifest already
   confirms this fork ships exactly one `PCT-ECI` file, so there is no checkpoint-selection ambiguity to investigate.
 - **Arbitrary instance-label differences are not evidence of anything by themselves** — `df.label` differs across
@@ -139,37 +174,68 @@ not a demonstrated mechanism.
   label IDs per-frame with no cross-frame identity guarantee, so a different label number does not indicate a
   different structure was segmented, only that instance numbering differs — this is noted so a future reader
   doesn't mistake it for a finding.
+- **NOT ruled out: source-code revision between `f77a3fc` (reference generation) and `cab8e43` (B2 baseline).**
+  See §1c. This is a live, unresolved alternative (or compounding) explanation for the node-11 divergence,
+  entirely independent of host environment, and nothing in this analysis eliminates it.
 
 ## 6. Not resolved — and likely cannot be, without information this repo does not have
-We cannot pin down *which* specific environment difference (Cellpose/PyTorch/NumPy minor version, Windows-vs-Linux
-BLAS/MKL conv-kernel floating-point ordering, or something else entirely) caused the `~0.33`-unit diameter
-difference at node 11, because **no environment manifest exists for whatever machine generated
-`demos/expected_results/`** — its `run_parameters.json` records only a Windows path
-(`A:\20260817_demo_test_for_paper_v2\...`), with no `pip freeze`/version record anywhere in the repo or its
-history. `ENV_MANIFEST_MONAD1.md` only documents the current Monad-1 environment(s), built *after* this reference
-already existed. This is a genuine evidentiary dead end, not an oversight — the Phase A-C "reproducible pinned
-environment" requirement (R3c) postdates the reference's generation, so the reference's own environment was never
-captured. Closing this gap for good would need either the original author's environment record (needs Operator
-approval + author outreach per R7) or accepting the current Monad-1-pinned environment as the new regression
-reference going forward and re-baselining `expected_results/` against it (a scope decision, not something this
-analysis should decide unilaterally).
+Two separate things are unresolved, and this analysis does not have enough evidence to collapse them into one:
+
+1. **Environment vs. code-revision attribution (§1c).** We cannot say whether the node-11 divergence is caused by
+   a host-environment difference, by the `f77a3fc`→`cab8e43` tracker-code changes (`get_frame()`'s boundary-padding
+   fill, `run_cellpose()`'s validity-mask zeroing, or the other changed files), or some mix of both. Resolving this
+   needs either running the `f77a3fc` revision itself under the current pinned Monad-1 environment (isolates code
+   drift from environment drift directly, since the environment would then be held constant), or confirming
+   whether node 11's evaluated window actually touched a volume boundary (if it provably didn't, the `get_frame()`/
+   `run_cellpose()` changes cited in §1c would be inert for this specific node, which would strengthen rather than
+   prove the environment-drift hypothesis). Neither was done in this pass.
+2. **Exactly which environment difference, if environment drift turns out to be a real contributor at all.** We
+   cannot pin down *which* specific environment difference (Cellpose/PyTorch/NumPy minor version, Windows-vs-Linux
+   BLAS/MKL conv-kernel floating-point ordering, or something else entirely) could have caused divergence, because
+   **no environment manifest exists for whatever machine generated `demos/expected_results/`** — its
+   `run_parameters.json` records only a Windows path (`A:\20260817_demo_test_for_paper_v2\...`), with no
+   `pip freeze`/version record anywhere in the repo or its history. `ENV_MANIFEST_MONAD1.md` only documents the
+   current Monad-1 environment(s), built *after* this reference already existed. The Phase A-C "reproducible
+   pinned environment" requirement (R3c) postdates the reference's generation, so the reference's own environment
+   was never captured — a genuine evidentiary dead end, not an oversight.
+
+Closing either gap fully would need one of: replaying the `f77a3fc` revision under the current environment (the
+most direct way to separate the two hypotheses in (1)); the original author's environment record (needs Operator
+approval + author outreach per R7); or a deliberate decision to accept the current `cab8e43`/Monad-1-pinned
+revision+environment as the new regression reference going forward and re-baseline `expected_results/` against it
+(a scope decision, not something this analysis should decide unilaterally).
 
 ## Summary for Issue #9
-- **Supported, strong evidence:** the dominant divergence source is an environment difference between the
-  original (Windows) reference-generation host and the current Monad-1-pinned environment, visible from the very
-  first tracked node — not CPU-vs-GPU non-determinism, and not Ultrack/CBC solver non-determinism (ruled out).
-  Config-input equivalence for this claim rests on `bench_summary.json`'s recorded paths, not on
-  `run_parameters.json` alone (§1).
+- **Supported, but confounded:** the dominant divergence is between the reference-generation context (Windows,
+  `f77a3fc`) and the current Monad-1 B2 runs (Linux, `cab8e43`), visible from the very first tracked node — not
+  CPU-vs-GPU non-determinism, and not Ultrack/CBC solver non-determinism (both ruled out). **This evidence cannot
+  isolate environment drift from the intervening `f77a3fc`→`cab8e43` tracker-code revision (§1c) — both remain
+  live, unseparated hypotheses for the dominant gap.** Config-input equivalence for the "not a config mismatch"
+  half of this claim rests on `bench_summary.json`'s recorded paths, not on `run_parameters.json` alone (§1).
 - **Supported, secondary:** Monad-1's own CPU-vs-GPU torch-build difference (`2.4.1+cu121` vs. `2.11.0+cu128`,
   already flagged in `BENCHMARK_PROTOCOL.md`/`ENV_MANIFEST_MONAD1.md` as a benchmarking confound) is real and
-  independently contributes additional drift, but is smaller in magnitude than the reference-vs-Monad-1 gap.
+  independently contributes additional drift, but is smaller in magnitude than the reference-vs-B2 gap, and is
+  orthogonal to the environment-vs-code-revision question above (both B2 tracks share the same `cab8e43` code).
 - **Plausible, consistent hypothesis — not proven:** small early numeric differences are consistent with flipping
   discrete rotation-candidate choices downstream (via `identify_best_plane()`'s eccentricity-threshold-gated,
   weighted-average selection), which would explain why deviation accumulates along the trace rather than staying
   bounded. No controlled perturbation experiment confirms this causal chain (§4).
-- **Not resolved:** the exact environment-level cause (which library, which version, which platform
-  floating-point behavior) cannot be isolated without an environment manifest for the original reference
-  generation, which does not exist and predates this project's reproducibility requirements.
+- **Not resolved:** two separate things — (a) environment-vs-code-revision attribution for the dominant gap, and
+  (b) if environment drift is a real contributor, which specific environment difference — cannot be isolated with
+  the evidence gathered in this pass (§6).
+
+## Changes from the second review pass (TMAP-Rev REQUEST CHANGES on head `06a9658`)
+1. New §1c documents the previously-unexamined confound: the shipped reference entered the repo at commit
+   `f77a3fc` (2026-08-19) while this analysis' B2 baseline is `cab8e43` (2026-08-20) — a 200-insertion/11-deletion
+   diff across `core.py`/`geometry.py`/`initialization.py`/`parameters.py`/`plane_rotations.py`/`segmentation.py`,
+   including `get_frame()`'s new boundary-padding background-fill and `run_cellpose()`'s new validity-mask
+   zeroing — both directly relevant to what node 11 could compute, independent of environment.
+2. §2, §3, §5, §6, and the Summary are revised throughout to stop asserting "environment drift is the dominant,
+   established cause" and instead state that the dominant reference-vs-B2 gap is **confounded** between
+   environment drift and the `f77a3fc`→`cab8e43` code revision, with neither hypothesis eliminated by the
+   evidence gathered here.
+3. §4's `data.angle` reference corrected to `data.df.angle` (`df.angle` as reported by the script) per the
+   reviewer's precision note.
 
 ## Changes from the first review pass (TMAP-Rev REQUEST CHANGES on head `3fa0430`)
 1. §1 now enumerates and classifies **every** differing `run_parameters.json` field (not just path strings and
