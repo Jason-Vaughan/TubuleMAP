@@ -1,3 +1,6 @@
+B2 artifact root: /Users/jasonvaughan/Documents/Projects/Shared/TMAP-Shared/baseline_b2_summary
+artifact_manifest_sha256.txt digest: 4bc40833bd5628d6149ea4cb8170c807cd3b9b883838af176bd1b5d1c61b9e62
+
 REFERENCE (demos/expected_results, baseline cab8e43): 22 points, axes=['z', 'y', 'x'], Complete=False, arc_length=404.4099
   start=[338.0, 449.488179038486, 280.10876618403796]
   end  =[457.34430713203227, 306.1027290528916, 253.08505654817066]
@@ -20,6 +23,9 @@ Pairwise GPU-run byte-identical check (6 GPU runs: cold + 5 warm):
     gpu_warm_run_3: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
     gpu_warm_run_4: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
     gpu_warm_run_5: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+  Effective distinct outputs across all 7 runs: 2 (1 CPU + 1 GPU result repeated 6x) — any tolerance derived from this sample
+  must be reported as provisional, not calibrated/confirmed, until more than
+  2 distinct outputs exist.
 
 CPU run vs demos/expected_results reference — exact byte match: False
 
@@ -33,7 +39,7 @@ Metadata/units fields (run_parameters.json) — reference vs B2 runs:
   gpu_warm_run_4: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
   gpu_warm_run_5: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
 
-Per-point coordinate L2/Linf diffs vs. reference (index-aligned, same point count):
+Per-point coordinate L2/Linf diffs vs. reference (index-aligned):
   cpu_cpu_reference_run  L2  mean=1.0726  max=2.7670  Linf mean=0.9071  max=2.2576
   gpu_cold_run           L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
   gpu_warm_run_1         L2  mean=0.9464  max=2.1846  Linf mean=0.8028  max=1.9576
