@@ -1,0 +1,34 @@
+REFERENCE (demos/expected_results, baseline cab8e43): 22 points, axes=['z', 'y', 'x'], Complete=False, arc_length=404.4099
+  start=[338.0, 449.488179038486, 280.10876618403796]
+  end  =[457.34430713203227, 306.1027290528916, 253.08505654817066]
+
+run                      n axes_ok complete       len rel_dev%  start_dev  end_dev exact_match
+----------------------------------------------------------------------------------------------
+cpu_cpu_reference_run   22    True    False   406.846   0.6024     0.0000   2.7670       False
+gpu_cold_run            22    True    False   406.528   0.5237     0.0000   2.1846       False
+gpu_warm_run_1          22    True    False   406.528   0.5237     0.0000   2.1846       False
+gpu_warm_run_2          22    True    False   406.528   0.5237     0.0000   2.1846       False
+gpu_warm_run_3          22    True    False   406.528   0.5237     0.0000   2.1846       False
+gpu_warm_run_4          22    True    False   406.528   0.5237     0.0000   2.1846       False
+gpu_warm_run_5          22    True    False   406.528   0.5237     0.0000   2.1846       False
+
+Pairwise GPU-run byte-identical check (6 GPU runs: cold + 5 warm):
+  6 GPU runs -> 1 distinct result_trace.json hash(es)
+    gpu_cold_run: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+    gpu_warm_run_1: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+    gpu_warm_run_2: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+    gpu_warm_run_3: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+    gpu_warm_run_4: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+    gpu_warm_run_5: 7fe0878d1bf2aef94fdf701f89428ad4789d82dc0883a792086d5c95ecbda786
+
+CPU run vs demos/expected_results reference — exact byte match: False
+
+Metadata/units fields (run_parameters.json) — reference vs B2 runs:
+  reference: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=Kidney_demo.zarr, dim=500, diameter=100.0, iterations=10
+  cpu_cpu_reference_run: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+  gpu_cold_run: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+  gpu_warm_run_1: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+  gpu_warm_run_2: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+  gpu_warm_run_3: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+  gpu_warm_run_4: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
+  gpu_warm_run_5: run_level_scale_zyx=[1.0, 1.0, 1.0], run_level_translation_zyx=[0.0, 0.0, 0.0], data_layer=, dim=500, diameter=100.0, iterations=10
