@@ -63,15 +63,15 @@ def test_probe_solver_backend_reports_cbc_when_mip_selects_it_directly(monkeypat
 class _FakeTrace:
     """Minimal stand-in for TracingParameters: only the attributes these helpers touch."""
 
-    def __init__(self):
-        self.observed_solver_backend = "gurobi"  # stale prior value, to prove it gets overwritten
+    def __init__(self, observed_solver_backend=None):
+        self.observed_solver_backend = observed_solver_backend or seg.SOLVER_NOT_INVOKED
         self.ultrack_full_calls = 0
         self.ultrack_diameter_calls = 0
         self.log = logging.getLogger("test_segmentation")
 
 
-def test_log_solver_not_invoked_resets_field_and_logs_explicitly(caplog):
-    trace = _FakeTrace()
+def test_log_solver_not_invoked_sets_field_and_logs_explicitly_from_default(caplog):
+    trace = _FakeTrace()  # starts at the not_invoked default
 
     with caplog.at_level(logging.INFO, logger="test_segmentation"):
         seg._log_solver_not_invoked(trace, "no cellpose mask found at center of volume")
@@ -82,6 +82,21 @@ def test_log_solver_not_invoked_resets_field_and_logs_explicitly(caplog):
         and "not_invoked" in record.message
         for record in caplog.records
     ), "expected an explicit log line naming the reason and the not_invoked state"
+
+
+def test_log_solver_not_invoked_is_sticky_and_does_not_erase_prior_real_backend(caplog):
+    """A later not_invoked recovery call must not overwrite an earlier real
+    observation from the same run (TMAP-Rev review item #2 on PR #18)."""
+    trace = _FakeTrace(observed_solver_backend="gurobi")
+
+    with caplog.at_level(logging.INFO, logger="test_segmentation"):
+        seg._log_solver_not_invoked(trace, "no cellpose mask found at center of volume")
+
+    assert trace.observed_solver_backend == "gurobi"
+    assert any(
+        "leaving observed_solver_backend=gurobi" in record.message
+        for record in caplog.records
+    ), "expected an explicit log line explaining the backend was preserved, not reset"
 
 
 def test_run_ultrack_tracking_records_observed_backend_before_calling_track(monkeypatch, caplog):
