@@ -455,6 +455,18 @@ ALL_PARAMETERS = {
     "use_ultrack":{
         "default": True,
         "comment": "If True, run Ultrack-based troubleshooting when the first segmentation attempt fails."
+    },
+    "ultrack_full_calls": {
+        "default": 0,
+        "comment": "Observed count of trouble_shooting() invocations (full multi-model Ultrack recovery) this run."
+    },
+    "ultrack_diameter_calls": {
+        "default": 0,
+        "comment": "Observed count of trouble_shooting_diameter_only() invocations (diameter-only Ultrack recovery) this run."
+    },
+    "observed_solver_backend": {
+        "default": "not_invoked",
+        "comment": "Observed Ultrack MIP solver backend actually selected ('gurobi', 'cbc') the last time track() was reached, or 'not_invoked' if Ultrack's solver was never reached this run. Observed, never inferred from use_ultrack."
     }
 }
 
