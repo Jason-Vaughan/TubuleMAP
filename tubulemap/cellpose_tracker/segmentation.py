@@ -235,7 +235,7 @@ def run_cellpose(trace):
 
     mask, _, _ = trace.model.eval(trace.current_raw.copy(),
                                          diameter=trace.diameter,
-                                         flow_threshold=0.4,
+                                         flow_threshold=trace.cellpose_flow_threshold,
                                          cellprob_threshold=0.3,
                                          channels=channels)
     
