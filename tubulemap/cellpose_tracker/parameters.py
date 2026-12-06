@@ -769,6 +769,12 @@ class TracingParameters:
             file_path (str, optional): The path to the JSON file where the
                 attributes will be saved.
         """
+        def coerce_pathlike(val):
+            """Return val as a plain string if it is a PathLike, else val unchanged."""
+            if isinstance(val, os.PathLike):
+                return os.fspath(val)
+            return val
+
         def is_json_serializable(val):
             """Return whether json is serializable."""
             try:
@@ -781,11 +787,21 @@ class TracingParameters:
             file_path = getattr(self, "param_json_path", "parameters.json")
 
         # Filter the instance's __dict__ to only include JSON-serializable attributes.
-        serializable_attributes = {
-            key: val
-            for key, val in self.__dict__.items()
-            if is_json_serializable(val) and not key.startswith('_')
-        }
+        # PathLike values (e.g. data_set_path/kp_path/save_dir set as pathlib.Path)
+        # are coerced to str first so they are never silently dropped.
+        serializable_attributes = {}
+        for key, val in self.__dict__.items():
+            if key.startswith('_'):
+                continue
+            val = coerce_pathlike(val)
+            if is_json_serializable(val):
+                serializable_attributes[key] = val
+            elif self.log is not None:
+                self.log.warning(
+                    "dump_to_json: omitting non-JSON-serializable attribute '%s' (type=%s)",
+                    key, type(val).__name__,
+                )
+
         with open(file_path, 'w') as f:
             json.dump(serializable_attributes, f, indent=4)
 
