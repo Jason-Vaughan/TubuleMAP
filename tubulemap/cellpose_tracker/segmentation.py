@@ -23,6 +23,56 @@ except ImportError:
     import numpy as xp
 
 
+SOLVER_NOT_INVOKED = "not_invoked"
+
+
+def _probe_ultrack_solver_backend():
+    """
+    Observe which MIP solver backend ultrack's track() will actually select,
+    without inferring it from configuration (Issue #15 / DEC-006).
+
+    Mirrors ultrack.core.solve.sqltracking.SQLTracking.construct_model's own
+    solver probe exactly: it constructs a default-preference mip.Model() and
+    falls back to CBC only on mip.exceptions.InterfacingError (e.g. no valid
+    Gurobi license). Any other exception from the probe is not swallowed.
+    """
+    import mip
+
+    try:
+        model = mip.Model(sense=mip.MAXIMIZE)
+    except mip.exceptions.InterfacingError:
+        return "cbc"
+    return "gurobi" if model.solver_name == mip.GUROBI else "cbc"
+
+
+def _log_solver_not_invoked(trace, reason):
+    """Record that Ultrack's solver was not reached this recovery call, and log it explicitly."""
+    trace.observed_solver_backend = SOLVER_NOT_INVOKED
+    trace.log.info(
+        "Ultrack solver not invoked (%s); observed_solver_backend=%s",
+        reason, SOLVER_NOT_INVOKED,
+    )
+
+
+def _run_ultrack_tracking(trace, config, detection, contours, normalized):
+    """
+    Call ultrack.track(), first observing (never inferring) the MIP solver
+    backend it will select, and recording that observation on trace before
+    the call so a crash inside track() still leaves the observation behind.
+    Exceptions from track() itself are intentionally not caught here.
+    """
+    backend = _probe_ultrack_solver_backend()
+    trace.observed_solver_backend = backend
+    trace.log.info("Ultrack solver backend observed: %s", backend)
+    return track(
+        config,
+        detection=detection,
+        edges=contours,
+        images=[normalized],
+        overwrite=True,
+    )
+
+
 def _labels_to_contours_safe(labels, sigma, trace):
     """
     Run ``labels_to_contours`` with a CPU fallback for CuPy/skimage incompatibility.
@@ -326,6 +376,11 @@ def trouble_shooting(trace):
     """Compute trouble shooting."""
     import torch
 
+    trace.ultrack_full_calls += 1
+    trace.log.info(
+        "trouble_shooting() invoked; ultrack_full_calls=%d ultrack_diameter_calls=%d",
+        trace.ultrack_full_calls, trace.ultrack_diameter_calls,
+    )
     trace.log.warning('Standard approach did not find nephron')
     # try:
 
@@ -394,6 +449,7 @@ def trouble_shooting(trace):
 
     if len(mask_index) == 0:
         trace.log.info('Cellpose segmentation in ultracks found no masks in center of volume')
+        _log_solver_not_invoked(trace, "no cellpose mask found at center of volume")
         trace.df_current = None
         trace.centroid_ijk = None
         trace.current_mask = None
@@ -454,14 +510,8 @@ def trouble_shooting(trace):
     config.data_config.working_dir = trace.next_run_folder
     
     print('Tracking')
-    # Run tracking with ultracks
-    track(
-        config,
-        detection=detection,
-        edges=contours,
-        images=[normalized],
-        overwrite=True
-    )
+    # Run tracking with ultracks, observing (never inferring) the solver backend first.
+    _run_ultrack_tracking(trace, config, detection, contours, normalized)
     print('Track completed')
     tracks_df, lineage_graph = to_tracks_layer(config)
     # print("check df if exit:", tracks_df)
@@ -484,6 +534,9 @@ def trouble_shooting(trace):
     if center_label == 0:
         trace.log.warning('No mask at center point found in ultracks labels at t=0')
         trace.log.info('Cellpose segmentation in ultracks found no masks in center of volume')
+        # observed_solver_backend is left as-is here: track() already ran, so
+        # _run_ultrack_tracking() already recorded the real observed backend;
+        # this is only a post-hoc center-label lookup miss.
 
         # Update trace parameters
         trace.df_current = None
@@ -492,7 +545,7 @@ def trouble_shooting(trace):
         trace.found_mask = False
         trace.ts_correlations = None
         return
-    
+
     # Now compute the correlation between cellpose_labels_list and labels_t0
     correlations = compute_mask_correlation(cellpose_labels_list, labels_t0, center_coords=(int(trace.dim/2), int(trace.dim/2)))
 
@@ -549,6 +602,11 @@ def trouble_shooting_diameter_only(trace):
     """Compute trouble shooting diameter only."""
     import torch
 
+    trace.ultrack_diameter_calls += 1
+    trace.log.info(
+        "trouble_shooting_diameter_only() invoked; ultrack_full_calls=%d ultrack_diameter_calls=%d",
+        trace.ultrack_full_calls, trace.ultrack_diameter_calls,
+    )
     trace.log.warning('Standard approach did not find nephron')
     try:
 
@@ -617,6 +675,7 @@ def trouble_shooting_diameter_only(trace):
         
         if len(mask_index) == 0:
             trace.log.info('Cellpose segmentation in ultracks found no masks in center of volume')
+            _log_solver_not_invoked(trace, "no cellpose mask found at center of volume")
             trace.df_current = None
             trace.centroid_ijk = None
             trace.current_mask = None
@@ -677,14 +736,8 @@ def trouble_shooting_diameter_only(trace):
         config.data_config.working_dir = trace.next_run_folder
         
         print('Tracking')
-        # Run tracking with ultracks
-        track(
-            config,
-            detection=detection,
-            edges=contours,
-            images=[normalized],
-            overwrite=True
-        )
+        # Run tracking with ultracks, observing (never inferring) the solver backend first.
+        _run_ultrack_tracking(trace, config, detection, contours, normalized)
         print('Track completed')
         tracks_df, lineage_graph = to_tracks_layer(config)
         # print("check df if exit:", tracks_df)
