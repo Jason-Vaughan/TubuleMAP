@@ -467,6 +467,10 @@ ALL_PARAMETERS = {
     "observed_solver_backend": {
         "default": "not_invoked",
         "comment": "Observed Ultrack MIP solver backend actually selected ('gurobi', 'cbc') the last time track() was reached, or 'not_invoked' if Ultrack's solver was never reached this run. Observed, never inferred from use_ultrack."
+    },
+    "cellpose_flow_threshold": {
+        "default": 0.4,
+        "comment": "flow_threshold passed to cellpose model.eval(). 0.4 matches cellpose's own default and TubuleMAP's prior hardcoded value; 0 skips the flow-threshold QC recomputation pass entirely (Issue #10 opt-in experiment). Must be >= 0."
     }
 }
 
@@ -568,6 +572,12 @@ class TracingParameters:
         for extra_key, extra_val in kwargs.items():
             if extra_key not in ALL_PARAMETERS:
                 setattr(self, extra_key, extra_val)
+
+        if self.cellpose_flow_threshold < 0:
+            raise ValueError(
+                f"cellpose_flow_threshold must be >= 0, got {self.cellpose_flow_threshold!r}"
+            )
+
         self.setup_sampler()
         self._json_dumps_fast = None
         try:
