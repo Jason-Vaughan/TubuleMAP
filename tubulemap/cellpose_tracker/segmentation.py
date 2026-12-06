@@ -46,12 +46,27 @@ def _probe_ultrack_solver_backend():
 
 
 def _log_solver_not_invoked(trace, reason):
-    """Record that Ultrack's solver was not reached this recovery call, and log it explicitly."""
-    trace.observed_solver_backend = SOLVER_NOT_INVOKED
-    trace.log.info(
-        "Ultrack solver not invoked (%s); observed_solver_backend=%s",
-        reason, SOLVER_NOT_INVOKED,
-    )
+    """
+    Record that Ultrack's solver was not reached by THIS recovery call, and
+    log it explicitly.
+
+    observed_solver_backend is run-level, sticky provenance: once a real
+    backend ('gurobi'/'cbc') has been observed anywhere in this run, a later
+    recovery call that never reaches track() must not overwrite that
+    evidence back to 'not_invoked' -- doing so would falsely claim the
+    solver was never invoked this run when it demonstrably was.
+    """
+    if trace.observed_solver_backend == SOLVER_NOT_INVOKED:
+        trace.log.info(
+            "Ultrack solver not invoked (%s); observed_solver_backend=%s",
+            reason, SOLVER_NOT_INVOKED,
+        )
+    else:
+        trace.log.info(
+            "Ultrack solver not invoked by this call (%s); leaving observed_solver_backend=%s "
+            "from an earlier call this run (not reset to not_invoked)",
+            reason, trace.observed_solver_backend,
+        )
 
 
 def _run_ultrack_tracking(trace, config, detection, contours, normalized):
@@ -608,10 +623,10 @@ def trouble_shooting_diameter_only(trace):
         trace.ultrack_full_calls, trace.ultrack_diameter_calls,
     )
     trace.log.warning('Standard approach did not find nephron')
+
+    trace.log.warning('Trying ultracks approach')
+
     try:
-
-        trace.log.warning('Trying ultracks approach')
-
         # Set up the volume for ultracks
         slice_transform, P, _ = set_slice_view_ut(trace)
         _, volume_array = get_volume(P, slice_transform, trace.current_chunk, size=[trace.dim, trace.dim, 10], spacing=[1.0, 1.0, 1.0])
@@ -734,87 +749,96 @@ def trouble_shooting_diameter_only(trace):
         config.tracking_config.overlap_size = 3
         config.tracking_config.solution_gap = 0.01
         config.data_config.working_dir = trace.next_run_folder
-        
-        print('Tracking')
-        # Run tracking with ultracks, observing (never inferring) the solver backend first.
-        _run_ultrack_tracking(trace, config, detection, contours, normalized)
-        print('Track completed')
-        tracks_df, lineage_graph = to_tracks_layer(config)
-        # print("check df if exit:", tracks_df)
-        tracking_labels = tracks_to_zarr(config, tracks_df)
-
-        print('Check tracking labels')
-        print(tracking_labels.shape)
-
-        # Now find the track whose mask at t=0 overlaps with the center point
-        center_y, center_x = int(trace.dim/2), int(trace.dim/2)  # Center of the image
-
-        # Get the labels image at t=0
-        labels_t0 = tracking_labels[0]  # Assuming time dimension is first
-
-        # Get the label at the center point
-        center_label = labels_t0[int(center_y), int(center_x)]
-
-        print('Labels and center', labels_t0, center_label)
-
-        if center_label == 0:
-            trace.log.warning('No mask at center point found in ultracks labels at t=0')
-            trace.log.info('Cellpose segmentation in ultracks found no masks in center of volume')
-
-            # Update trace parameters
-            trace.df_current = None
-            trace.centroid_ijk = None
-            trace.current_mask = None
-            trace.found_mask = False
-            trace.ts_correlations = None
-            return
-        
-        # Now compute the correlation between cellpose_labels_list and labels_t0
-        correlations = compute_mask_correlation(cellpose_labels_list, labels_t0, center_coords=(int(trace.dim/2), int(trace.dim/2)))
-
-        # Print or log the correlations
-        for corr in correlations:
-            print(f"Mask {corr['model']}_{corr['diameter']}: IoU with labels_t0 object at center = {corr['iou']:.4f}")
-
-        # Get the track_id corresponding to this label
-        track_ids = tracks_df[(tracks_df['t'] == 0) & (tracks_df['track_id'] == center_label)]['track_id'].values
-
-        track_id = track_ids[0]
-
-        # Get the centroid of the mask at t=0
-        track_data = tracks_df[(tracks_df['track_id'] == track_id) & (tracks_df['t'] == 0)]
-        y = track_data['y'].values[0]
-        x = track_data['x'].values[0]
-
-        centroid_ijk = np.array([y, x])
-
-        # Prepare the output dataframe
-        df = pd.DataFrame({
-            'label': [center_label],
-            'centroid-0': [y],
-            'centroid-1': [x],
-            'eccentricity': [0],  # Placeholder
-            'axis_major_length': [0],  # Placeholder
-            'axis_minor_length': [0],  # Placeholder
-            'orientation': [0],  # Placeholder
-            'equivalent_diameter_area': [0],  # Placeholder
-            'angle': [0],
-        })
-
-        # Update trace parameters
-        trace.df_current = df
-        trace.centroid_ijk = centroid_ijk
-        trace.current_mask = labels_t0
-        trace.found_mask = True
-        trace.ts_correlations = correlations
-
-        trace.log.info('Troubleshoot was successful')
-    except:
-        trace.log.info('Random error on ultrack not accounted for')
+    except Exception:
+        trace.log.info('Random error on ultrack not accounted for (pre-tracking setup)')
         trace.df_current = None
         trace.centroid_ijk = None
         trace.current_mask = None
         trace.found_mask = False
         trace.ts_correlations = None
-    
+        delete_zarr_temp_files(trace)
+        return
+
+    # Ultrack troubleshooting boundary: nothing from here on is caught.
+    # Issue #15 requires the solver probe's and track()'s own exceptions to
+    # propagate rather than be silently swallowed and reported as a generic
+    # "random error".
+    print('Tracking')
+    # Run tracking with ultracks, observing (never inferring) the solver backend first.
+    _run_ultrack_tracking(trace, config, detection, contours, normalized)
+    print('Track completed')
+    tracks_df, lineage_graph = to_tracks_layer(config)
+    # print("check df if exit:", tracks_df)
+    tracking_labels = tracks_to_zarr(config, tracks_df)
+
+    print('Check tracking labels')
+    print(tracking_labels.shape)
+
+    # Now find the track whose mask at t=0 overlaps with the center point
+    center_y, center_x = int(trace.dim/2), int(trace.dim/2)  # Center of the image
+
+    # Get the labels image at t=0
+    labels_t0 = tracking_labels[0]  # Assuming time dimension is first
+
+    # Get the label at the center point
+    center_label = labels_t0[int(center_y), int(center_x)]
+
+    print('Labels and center', labels_t0, center_label)
+
+    if center_label == 0:
+        trace.log.warning('No mask at center point found in ultracks labels at t=0')
+        trace.log.info('Cellpose segmentation in ultracks found no masks in center of volume')
+        # observed_solver_backend is left as-is here: track() already ran, so
+        # _run_ultrack_tracking() already recorded the real observed backend;
+        # this is only a post-hoc center-label lookup miss.
+
+        # Update trace parameters
+        trace.df_current = None
+        trace.centroid_ijk = None
+        trace.current_mask = None
+        trace.found_mask = False
+        trace.ts_correlations = None
+        return
+
+    # Now compute the correlation between cellpose_labels_list and labels_t0
+    correlations = compute_mask_correlation(cellpose_labels_list, labels_t0, center_coords=(int(trace.dim/2), int(trace.dim/2)))
+
+    # Print or log the correlations
+    for corr in correlations:
+        print(f"Mask {corr['model']}_{corr['diameter']}: IoU with labels_t0 object at center = {corr['iou']:.4f}")
+
+    # Get the track_id corresponding to this label
+    track_ids = tracks_df[(tracks_df['t'] == 0) & (tracks_df['track_id'] == center_label)]['track_id'].values
+
+    track_id = track_ids[0]
+
+    # Get the centroid of the mask at t=0
+    track_data = tracks_df[(tracks_df['track_id'] == track_id) & (tracks_df['t'] == 0)]
+    y = track_data['y'].values[0]
+    x = track_data['x'].values[0]
+
+    centroid_ijk = np.array([y, x])
+
+    # Prepare the output dataframe
+    df = pd.DataFrame({
+        'label': [center_label],
+        'centroid-0': [y],
+        'centroid-1': [x],
+        'eccentricity': [0],  # Placeholder
+        'axis_major_length': [0],  # Placeholder
+        'axis_minor_length': [0],  # Placeholder
+        'orientation': [0],  # Placeholder
+        'equivalent_diameter_area': [0],  # Placeholder
+        'angle': [0],
+    })
+
+    # Update trace parameters
+    trace.df_current = df
+    trace.centroid_ijk = centroid_ijk
+    trace.current_mask = labels_t0
+    trace.found_mask = True
+    trace.ts_correlations = correlations
+
+    trace.log.info('Troubleshoot was successful')
+
     delete_zarr_temp_files(trace)
