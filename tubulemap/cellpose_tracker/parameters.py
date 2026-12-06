@@ -1,4 +1,5 @@
 import json
+import math
 import pandas as pd
 import os
 import copy
@@ -573,9 +574,10 @@ class TracingParameters:
             if extra_key not in ALL_PARAMETERS:
                 setattr(self, extra_key, extra_val)
 
-        if self.cellpose_flow_threshold < 0:
+        cft = self.cellpose_flow_threshold
+        if isinstance(cft, bool) or not isinstance(cft, (int, float)) or not math.isfinite(cft) or cft < 0:
             raise ValueError(
-                f"cellpose_flow_threshold must be >= 0, got {self.cellpose_flow_threshold!r}"
+                f"cellpose_flow_threshold must be a finite real number >= 0, got {cft!r}"
             )
 
         self.setup_sampler()
